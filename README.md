@@ -139,7 +139,7 @@ A recodificação demora mais, mas oferece maior compatibilidade com dispositivo
 
 ## 4. Fluxo de trabalho recomendado
 
-** Recuperação do DVD**
+**Recuperação do DVD**
 
 ```powershell
 python recuperar_dvd.py --drive D: --arquivo video.mp4
@@ -147,7 +147,7 @@ python recuperar_dvd.py --drive D: --arquivo video.mp4
 
 O script lê o DVD, recupera os dados e tenta gerar o MP4. Caso a conversão falhe, preserva o arquivo bruto em MPEG-2.
 
-** Conversão para MP4**
+**Conversão para MP4**
 
 Se for necessário converter posteriormente o arquivo MPEG-2 recuperado:
 
