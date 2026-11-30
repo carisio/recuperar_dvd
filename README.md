@@ -1,17 +1,21 @@
-# Recuperação de vídeos de DVDs não finalizados
+# Recuperação de vídeos de DVDs
 
-Este repositório contém dois scripts Python para recuperar vídeos de DVDs não finalizados (incompletos) e convertê-los para o formato MP4.
+Este repositório contém três scripts Python para recuperar vídeos de DVDs finalizados e não finalizados (incompletos), além de converter arquivos MPEG-2 para o formato MP4.
 
-O primeiro script recupera os dados diretamente dos setores do DVD, utilizando comandos SCSI no Windows. O segundo permite converter os arquivos MPEG-2 recuperados para MP4, individualmente ou em lote.
+Os scripts oferecem duas formas de recuperação:
+
+- **DVDs não finalizados:** recupera os dados diretamente dos setores físicos do disco, utilizando comandos SCSI no Windows.
+- **DVDs finalizados:** localiza os arquivos de vídeo VOB no sistema de arquivos do DVD e os converte para MP4.
+
+Um terceiro script permite converter arquivos MPEG-2 (`.mpg`) para MP4, individualmente ou em lote.
 
 ## Origem do projeto
 
-O código foi gerado pelo Gemini 3.8 Flash (AntiGravity). Eu tinha vários VHS antigos que foram convertidos para DVDs. Por algum motivo, nenhum DVD estava sendo reconhecido pelo Windows (indicava apenas um arquivo desktop.ini).
+O código inicial foi gerado pelo Gemini 3.8 Flash (AntiGravity). Eu tinha vários VHS antigos que foram convertidos para DVDs. Por algum motivo, nenhum DVD estava sendo reconhecido pelo Windows (indicava apenas um arquivo `desktop.ini`).
 
 O Gemini identificou que o disco não havia sido finalizado (ou fechado), o que impedia o Windows de reconhecer normalmente os dados gravados.
 
-A partir desse diagnóstico, foi solicitado ao Gemini que gerasse um script capaz de tentar recuperar vídeos diretamente de outros DVDs.
-Depois, foi criado um segundo script para converter os arquivos MPEG-2 recuperados em MP4.
+A partir desse diagnóstico, foi solicitado ao Gemini que gerasse um script capaz de tentar recuperar vídeos diretamente de outros DVDs. Posteriormente, foram criados scripts para converter os arquivos MPEG-2 recuperados e para extrair vídeos de DVDs finalizados.
 
 ## 1. Requisitos
 
@@ -25,11 +29,11 @@ Para instalar o FFmpeg no Windows, pode-se utilizar:
 winget install Gyan.FFmpeg
 ```
 
-## 2. Recuperação de vídeos de DVDs
+## 2. Recuperação de vídeos de DVDs não finalizados
 
 ### `recuperar_dvd.py`
 
-Script para recuperar vídeos de DVDs não finalizados (incompletos), lendo diretamente os setores da mídia por meio de comandos SCSI (*SCSI Pass-Through Direct*).
+Script para recuperar vídeos de DVDs não finalizados (incompletos), lendo diretamente os setores da mídia por meio de comandos SCSI (SCSI Pass-Through Direct).
 
 O programa identifica as faixas do disco, procura fluxos de vídeo MPEG-2/VOB e extrai os dados encontrados.
 
@@ -67,7 +71,118 @@ Por padrão, a conversão utiliza `-c copy` no FFmpeg, preservando os fluxos ori
 
 Se a conversão para MP4 falhar, o arquivo MPEG-2 bruto é preservado como `.mpg`.
 
-## 3. Conversão de arquivos MPEG-2 para MP4
+## 3. Extração de vídeos de DVDs finalizados
+
+### `extrair_dvd_finalizado.py`
+
+Script para extrair vídeos de DVDs finalizados, utilizando os arquivos VOB disponíveis no sistema de arquivos da mídia.
+
+Diferentemente do script `recuperar_dvd.py`, não realiza leitura direta dos setores físicos do disco. Utiliza o acesso convencional do Windows à unidade óptica.
+
+**Principais características:**
+
+- Localiza automaticamente os arquivos VOB no DVD, inclusive em subpastas.
+- Agrupa os segmentos VOB de um mesmo conjunto VTS.
+- Ignora arquivos de menu do DVD.
+- Concatena os segmentos VOB byte a byte antes da conversão.
+- Converte os vídeos para MP4 utilizando FFmpeg.
+- Utiliza H.264 para vídeo e AAC para áudio.
+- Por padrão, inclui apenas a primeira trilha de áudio encontrada.
+- Permite incluir todas as trilhas de áudio com `--todos-audios`.
+- Tenta tolerar erros de leitura e decodificação, descartando dados corrompidos quando possível.
+- Permite definir o nome dos arquivos de saída.
+- Salva os vídeos na pasta em que o script é executado, por padrão.
+- Não sobrescreve arquivos existentes.
+- Permite incluir arquivos `.VRO`, utilizados em DVDs no formato DVD-VR.
+
+### Utilização
+
+Para extrair os vídeos de um DVD na unidade D::
+
+```powershell
+python extrair_dvd_finalizado.py --drive D:
+```
+
+Para definir o nome dos arquivos de saída:
+
+```powershell
+python extrair_dvd_finalizado.py --drive D: --arquivo video_extraido.mp4
+```
+
+O nome dos arquivos gerados depende da quantidade de conjuntos de vídeo encontrados.
+
+Se houver apenas um conjunto:
+
+```text
+video_extraido.mp4
+```
+
+Se houver mais de um conjunto:
+
+```text
+video_extraido_1.mp4
+video_extraido_2.mp4
+video_extraido_3.mp4
+```
+
+Por padrão, os arquivos são salvos na mesma pasta em que o script é executado. Não é criada uma subpasta automaticamente.
+
+Também é possível especificar outra pasta de destino utilizando `--saida`:
+
+```powershell
+python extrair_dvd_finalizado.py --drive D: --arquivo video_extraido.mp4 --saida "C:\Videos"
+```
+
+Para incluir arquivos `.VRO`:
+
+```powershell
+python extrair_dvd_finalizado.py --drive D: --incluir-vro
+```
+
+Por padrão, o script utiliza apenas a primeira trilha de áudio encontrada. Para incluir todas as trilhas:
+
+```powershell
+python extrair_dvd_finalizado.py --drive D: --todos-audios
+```
+
+### Parâmetros
+
+| Parâmetro | Descrição |
+|---|---|
+| `--drive` | Letra da unidade óptica (ex.: `D:` ou `E:`). Obrigatório. |
+| `--arquivo` | Nome-base dos arquivos MP4 gerados. Opcional. Padrão: `video_extraido.mp4`. |
+| `--saida` | Pasta de destino. Opcional. Padrão: pasta de execução do script. |
+| `--incluir-vro` | Inclui arquivos `.VRO` na extração. |
+| `--todos-audios` | Inclui todas as trilhas de áudio encontradas. Por padrão, utiliza apenas a primeira. |
+
+### Processo de extração e conversão
+
+O script executa as seguintes etapas:
+
+1. Localiza os arquivos VOB no DVD.
+2. Agrupa os segmentos que pertencem ao mesmo conjunto VTS.
+3. Concatena os segmentos de cada conjunto byte a byte, preservando a sequência original do fluxo MPEG-PS.
+4. Executa o FFmpeg para converter o vídeo concatenado em MP4.
+5. Remove automaticamente o arquivo temporário após o processamento.
+
+A concatenação direta dos arquivos VOB evita possíveis descontinuidades introduzidas pelo mecanismo de concatenação do FFmpeg ao tratar segmentos MPEG-PS de DVDs.
+
+A conversão utiliza as seguintes configurações:
+
+- Vídeo: H.264 (`libx264`).
+- Qualidade: CRF 18.
+- Preset: `medium`.
+- Áudio: AAC.
+- Bitrate de áudio: 192 kbps.
+- Por padrão, apenas a primeira trilha de áudio é convertida.
+
+O FFmpeg também é executado com opções que permitem descartar pacotes corrompidos e continuar a decodificação quando possível. Isso pode ajudar a produzir um vídeo mesmo quando existem erros na mídia ou nos arquivos de origem.
+
+**Atenção ao espaço em disco:** durante a conversão, o script cria um arquivo VOB temporário com a concatenação dos segmentos. Esse arquivo fica em uma pasta temporária dentro da pasta de destino e é removido automaticamente ao final do processamento. Portanto, é necessário ter espaço livre adicional aproximadamente equivalente ao tamanho total dos VOBs que serão processados, além do espaço necessário para o MP4.
+
+**Observação sobre a identificação das faixas:** o agrupamento considera os conjuntos VTS identificados pelos nomes dos arquivos (por exemplo, `VTS_01_1.VOB`, `VTS_01_2.VOB`). Cada conjunto é tratado como uma faixa de vídeo. Essa identificação não corresponde necessariamente aos títulos ou capítulos definidos na estrutura de navegação do DVD.
+
+## 4. Conversão de arquivos MPEG-2 para MP4
 
 ### `converter_mpg_mp4.py`
 
@@ -79,7 +194,7 @@ Pode ser utilizado para converter arquivos recuperados pelo primeiro script ou q
 
 - Converte arquivos individualmente ou todos os arquivos `.mpg` de uma pasta.
 - Permite definir o nome do arquivo de saída.
-- Oferece conversão rápida sem recodificação (*remux*).
+- Oferece conversão rápida sem recodificação (remux).
 - Oferece recodificação para H.264 e AAC, visando maior compatibilidade com celulares, televisores e players.
 - Permite apagar o arquivo original após uma conversão bem-sucedida.
 
@@ -129,17 +244,21 @@ Utiliza `-c copy` para copiar os fluxos de áudio e vídeo diretamente para o co
 
 Utiliza as seguintes configurações:
 
-- Vídeo: H.264 (libx264).
+- Vídeo: H.264 (`libx264`).
 - Qualidade: CRF 18.
-- Preset: medium.
+- Preset: `medium`.
 - Áudio: AAC.
 - Bitrate de áudio: 192 kbps.
 
 A recodificação demora mais, mas oferece maior compatibilidade com dispositivos e players modernos.
 
-## 4. Fluxo de trabalho recomendado
+## 5. Fluxo de trabalho recomendado
 
-**Recuperação do DVD**
+A escolha do script depende do estado do DVD.
+
+**DVD não finalizado (incompleto)**
+
+Utilize `recuperar_dvd.py`, que realiza a leitura direta dos setores físicos da mídia por meio de comandos SCSI.
 
 ```powershell
 python recuperar_dvd.py --drive D: --arquivo video.mp4
@@ -147,21 +266,40 @@ python recuperar_dvd.py --drive D: --arquivo video.mp4
 
 O script lê o DVD, recupera os dados e tenta gerar o MP4. Caso a conversão falhe, preserva o arquivo bruto em MPEG-2.
 
-**Conversão para MP4**
+**DVD finalizado**
 
-Se for necessário converter posteriormente o arquivo MPEG-2 recuperado:
+Utilize `extrair_dvd_finalizado.py`, que localiza os arquivos VOB, concatena seus segmentos e os converte para MP4.
+
+```powershell
+python extrair_dvd_finalizado.py --drive D: --arquivo video.mp4
+```
+
+Se quiser incluir todas as trilhas de áudio, acrescente `--todos-audios`:
+
+```powershell
+python extrair_dvd_finalizado.py --drive D: --arquivo video.mp4 --todos-audios
+```
+
+**Conversão de arquivos MPEG-2 existentes**
+
+Caso já tenha arquivos `.mpg` e queira convertê-los separadamente, utilize `converter_mpg_mp4.py`.
 
 ```powershell
 python converter_mpg_mp4.py video.mpg --arquivo video.mp4 --reencode
 ```
 
-O segundo script realiza a recodificação para H.264/AAC.
+## 6. Observações
 
-## 5. Observações
-
-- O script `recuperar_dvd.py` foi desenvolvido especificamente para Windows, pois utiliza APIs Win32 e comandos SCSI.
-- A recuperação depende das condições físicas da mídia e da capacidade de leitura da unidade óptica.
+- Os scripts de recuperação e extração foram desenvolvidos especificamente para Windows.
+- O script `recuperar_dvd.py` utiliza APIs Win32 e comandos SCSI para acessar diretamente os setores físicos do disco.
+- A recuperação de DVDs não finalizados depende das condições físicas da mídia e da capacidade de leitura da unidade óptica.
 - Setores ilegíveis podem resultar em trechos com dados zerados no arquivo recuperado.
 - A quantidade de setores com erro é informada ao final da extração.
+- O script `extrair_dvd_finalizado.py` pressupõe que o Windows consiga acessar o sistema de arquivos do DVD.
+- A extração de DVDs finalizados depende da disponibilidade e integridade dos arquivos VOB na mídia.
+- As opções de tolerância a erros do FFmpeg podem ajudar a contornar trechos corrompidos, mas não garantem a recuperação integral de vídeos danificados.
+- Erros na mídia podem resultar em quadros com artefatos, perda de imagem ou falhas de áudio.
+- A concatenação dos VOBs exige espaço temporário adicional na pasta de destino.
+- A identificação dos conjuntos VTS não garante a separação exata de cada título ou capítulo da estrutura de navegação do DVD.
 - Recomenda-se manter os arquivos MPEG-2 originais até verificar que os vídeos convertidos estão íntegros e reproduzem corretamente.
 - A opção `--apagar-origem` do conversor deve ser utilizada somente depois de verificar o resultado da conversão.
