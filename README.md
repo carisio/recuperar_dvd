@@ -1,13 +1,14 @@
 # Recuperação de vídeos de DVDs
 
-Este repositório contém três scripts Python para recuperar vídeos de DVDs finalizados e não finalizados (incompletos), além de converter arquivos MPEG-2 para o formato MP4.
+Este repositório contém quatro scripts Python para recuperar vídeos de DVDs e VCDs/SVCDs finalizados e não finalizados (incompletos), além de converter arquivos MPEG-2 para o formato MP4.
 
 Os scripts oferecem duas formas de recuperação:
 
 - **DVDs não finalizados:** recupera os dados diretamente dos setores físicos do disco, utilizando comandos SCSI no Windows.
 - **DVDs finalizados:** localiza os arquivos de vídeo VOB no sistema de arquivos do DVD e os converte para MP4.
+- **VCDs/SVCDs finalizados:** localiza arquivos de vídeo nas pastas `MPEGAV` e `MPEG2`, extrai o fluxo MPEG dos arquivos `.DAT` (quando estão encapsulados em RIFF/CDXA) e os converte para MP4.
 
-Um terceiro script permite converter arquivos MPEG-2 (`.mpg`) para MP4, individualmente ou em lote.
+Um quarto script permite converter arquivos MPEG-2 (`.mpg`) para MP4, individualmente ou em lote.
 
 ## Origem do projeto
 
@@ -182,7 +183,84 @@ O FFmpeg também é executado com opções que permitem descartar pacotes corrom
 
 **Observação sobre a identificação das faixas:** o agrupamento considera os conjuntos VTS identificados pelos nomes dos arquivos (por exemplo, `VTS_01_1.VOB`, `VTS_01_2.VOB`). Cada conjunto é tratado como uma faixa de vídeo. Essa identificação não corresponde necessariamente aos títulos ou capítulos definidos na estrutura de navegação do DVD.
 
-## 4. Conversão de arquivos MPEG-2 para MP4
+## 4. Recuperação de vídeos de VCDs/SVCDs finalizados
+
+### `recuperar_vcd.py`
+
+Script para recuperar vídeos de Video CDs (VCDs) e Super Video CDs (SVCDs) finalizados, utilizando os arquivos disponíveis no sistema de arquivos da mídia.
+
+Em VCDs, os vídeos normalmente ficam em arquivos `.DAT` na pasta `MPEGAV`. Esses arquivos podem utilizar o encapsulamento RIFF/CDXA, que contém setores Mode 2 Form 2. O script remove esse encapsulamento e extrai o fluxo MPEG. Em SVCDs, também procura arquivos MPEG diretamente na pasta `MPEG2`.
+
+**Principais características:**
+
+- Detecta automaticamente unidades ópticas ou permite especificar a unidade.
+- Procura arquivos `.DAT`, `.MPG` e `.MPEG` nas pastas `MPEGAV` e `MPEG2`.
+- Identifica arquivos com cabeçalho RIFF/CDXA e extrai o conteúdo MPEG dos setores de 2352 bytes.
+- Verifica a sincronização dos setores e contabiliza os setores fora de sincronismo.
+- Copia diretamente os arquivos que já contêm um fluxo MPEG, sem tentar extrair setores CDXA.
+- Permite incluir arquivos da pasta `SEGMENT`, que pode conter menus e imagens paradas.
+- Converte os vídeos extraídos para MP4 utilizando FFmpeg, com recodificação para H.264/AAC por padrão.
+- Permite realizar apenas remux, sem recodificação.
+- Se a conversão para MP4 falhar, preserva o fluxo MPEG extraído como `.mpg`.
+- Salva os arquivos na pasta em que o script é executado, por padrão, e evita sobrescrever arquivos existentes por meio de numeração automática.
+
+### Utilização
+
+Para recuperar os vídeos de um VCD/SVCD na unidade D::
+
+```powershell
+python recuperar_vcd.py --drive D:
+```
+
+Se a unidade não for informada, o script detecta as unidades ópticas disponíveis e utiliza a primeira encontrada.
+
+Para definir o nome do arquivo de saída:
+
+```powershell
+python recuperar_vcd.py --drive D: --arquivo video.mp4
+```
+
+Se houver mais de um vídeo, o nome informado será usado no primeiro arquivo e os seguintes receberão numeração. Por exemplo:
+
+```text
+video.mp4
+video_2.mp4
+video_3.mp4
+```
+
+Para incluir também os arquivos da pasta `SEGMENT`:
+
+```powershell
+python recuperar_vcd.py --drive D: --incluir-segmentos
+```
+
+### Parâmetros
+
+| Parâmetro | Descrição |
+|---|---|
+| `--drive` | Letra da unidade óptica (ex.: `D:` ou `E:`). Opcional. Se omitido, utiliza a primeira unidade óptica detectada. |
+| `--arquivo` | Nome ou caminho do arquivo de saída. Opcional. Se houver vários vídeos, os seguintes recebem sufixos numéricos. |
+| `--reencode` | Recodifica o vídeo para H.264 e o áudio para AAC. É o comportamento padrão. |
+| `--copiar` | Faz apenas remux (`-c copy`), sem recodificar os fluxos de áudio e vídeo. |
+| `--incluir-segmentos` | Inclui arquivos encontrados na pasta `SEGMENT`. |
+
+### Processo de extração e conversão
+
+Para cada arquivo localizado, o script:
+
+1. Verifica se o arquivo possui cabeçalho RIFF/CDXA.
+2. Se for RIFF/CDXA, localiza o bloco `data`, percorre os setores de 2352 bytes e extrai o payload MPEG de cada setor sincronizado.
+3. Se não for RIFF/CDXA, copia o conteúdo diretamente para um arquivo MPEG temporário.
+4. Por padrão, utiliza o FFmpeg para gerar um MP4 com vídeo H.264 (`libx264`, CRF 18, preset `medium`) e áudio AAC (192 kbps).
+5. Remove o arquivo temporário após uma conversão bem-sucedida.
+
+Com `--copiar`, o FFmpeg utiliza `-c copy`, preservando os codecs originais. Essa opção é mais rápida, mas a compatibilidade do MP4 depende dos codecs de origem; por exemplo, alguns players do Windows não reproduzem áudio MP2 dentro de MP4.
+
+Se a conversão para MP4 falhar, o arquivo MPEG extraído é preservado com a extensão `.mpg`. Também é possível informar `.mpg` em `--arquivo` para salvar diretamente o fluxo extraído, sem conversão para MP4.
+
+**Observação:** o script trabalha com os arquivos acessíveis pelo sistema de arquivos do Windows. Ele não realiza leitura direta dos setores físicos do disco por comandos SCSI e, portanto, destina-se a VCDs/SVCDs finalizados e reconhecidos pelo Windows.
+
+## 5. Conversão de arquivos MPEG-2 para MP4
 
 ### `converter_mpg_mp4.py`
 
@@ -252,7 +330,7 @@ Utiliza as seguintes configurações:
 
 A recodificação demora mais, mas oferece maior compatibilidade com dispositivos e players modernos.
 
-## 5. Fluxo de trabalho recomendado
+## 6. Fluxo de trabalho recomendado
 
 A escolha do script depende do estado do DVD.
 
@@ -280,6 +358,16 @@ Se quiser incluir todas as trilhas de áudio, acrescente `--todos-audios`:
 python extrair_dvd_finalizado.py --drive D: --arquivo video.mp4 --todos-audios
 ```
 
+**VCD/SVCD finalizado**
+
+Utilize `recuperar_vcd.py`, que localiza os arquivos nas pastas `MPEGAV` e `MPEG2`, extrai o fluxo MPEG quando necessário e gera os arquivos MP4.
+
+```powershell
+python recuperar_vcd.py --drive D:
+```
+
+Para incluir também os arquivos da pasta `SEGMENT`, acrescente `--incluir-segmentos`.
+
 **Conversão de arquivos MPEG-2 existentes**
 
 Caso já tenha arquivos `.mpg` e queira convertê-los separadamente, utilize `converter_mpg_mp4.py`.
@@ -288,9 +376,10 @@ Caso já tenha arquivos `.mpg` e queira convertê-los separadamente, utilize `co
 python converter_mpg_mp4.py video.mpg --arquivo video.mp4 --reencode
 ```
 
-## 6. Observações
+## 7. Observações
 
 - Os scripts de recuperação e extração foram desenvolvidos especificamente para Windows.
+- O script `recuperar_vcd.py` também foi desenvolvido para Windows e utiliza as APIs Win32 para detectar unidades ópticas.
 - O script `recuperar_dvd.py` utiliza APIs Win32 e comandos SCSI para acessar diretamente os setores físicos do disco.
 - A recuperação de DVDs não finalizados depende das condições físicas da mídia e da capacidade de leitura da unidade óptica.
 - Setores ilegíveis podem resultar em trechos com dados zerados no arquivo recuperado.
